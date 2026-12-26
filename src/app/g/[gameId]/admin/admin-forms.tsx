@@ -1,0 +1,130 @@
+"use client";
+
+import { ActionForm, SubmitButton } from "../../../ui/forms";
+import { buttonStyles, inputStyles } from "../../../ui/styles";
+import {
+  addContractsAction,
+  cancelGameAction,
+  deleteContractAction,
+  editContractAction,
+  removePlayerAction,
+  startGameAction,
+} from "./actions";
+
+export function AddContractsForm({ gameId }: { gameId: string }) {
+  return (
+    <ActionForm action={addContractsAction} className="space-y-2">
+      {(state) => (
+        <>
+          <input type="hidden" name="gameId" value={gameId} />
+          <label className="block space-y-2">
+            <span className="text-sm text-soft">Add contracts, one per line</span>
+            <textarea
+              name="text"
+              rows={4}
+              required
+              className={inputStyles}
+              placeholder={"Get your target to say \"pineapple\"\nGet a high five from your target"}
+              defaultValue={state.values?.text}
+            />
+          </label>
+          <SubmitButton className={buttonStyles.secondary} pendingText="Adding…">
+            Add contracts
+          </SubmitButton>
+        </>
+      )}
+    </ActionForm>
+  );
+}
+
+export function ContractItem({
+  gameId,
+  contract,
+}: {
+  gameId: string;
+  contract: { id: string; description: string };
+}) {
+  return (
+    <li className="space-y-2 py-3">
+      <p className="break-words font-hud">{contract.description}</p>
+      <div className="flex gap-2">
+        <details className="flex-1">
+          <summary className={`${buttonStyles.small} cursor-pointer list-none`}>Edit</summary>
+          <ActionForm action={editContractAction} className="mt-2 space-y-2">
+            {(state) => (
+              <>
+                <input type="hidden" name="gameId" value={gameId} />
+                <input type="hidden" name="contractId" value={contract.id} />
+                <textarea
+                  name="description"
+                  rows={2}
+                  required
+                  maxLength={280}
+                  className={inputStyles}
+                  defaultValue={state.values?.description ?? contract.description}
+                />
+                <SubmitButton className={buttonStyles.small} pendingText="Saving…">
+                  Save
+                </SubmitButton>
+              </>
+            )}
+          </ActionForm>
+        </details>
+        <ActionForm action={deleteContractAction}>
+          <input type="hidden" name="gameId" value={gameId} />
+          <input type="hidden" name="contractId" value={contract.id} />
+          <SubmitButton className={buttonStyles.smallDanger} pendingText="Deleting…">
+            Delete
+          </SubmitButton>
+        </ActionForm>
+      </div>
+    </li>
+  );
+}
+
+export function RemovePlayerButton({ gameId, player }: { gameId: string; player: { id: string; displayName: string } }) {
+  return (
+    <ActionForm action={removePlayerAction}>
+      <input type="hidden" name="gameId" value={gameId} />
+      <input type="hidden" name="playerId" value={player.id} />
+      <SubmitButton
+        className={buttonStyles.smallDanger}
+        pendingText="Removing…"
+        confirmMessage={`Remove ${player.displayName} from the game?`}
+      >
+        Remove
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+
+export function StartGameForm({ gameId, ready }: { gameId: string; ready: boolean }) {
+  return (
+    <ActionForm action={startGameAction}>
+      <input type="hidden" name="gameId" value={gameId} />
+      {ready ? (
+        <SubmitButton
+          pendingText="Starting…"
+          confirmMessage="Start the game? Players and contracts will be locked, and everyone gets their target."
+        >
+          Start game
+        </SubmitButton>
+      ) : (
+        <button type="button" disabled className={buttonStyles.primary}>
+          Start game
+        </button>
+      )}
+    </ActionForm>
+  );
+}
+
+export function CancelGameForm({ gameId, label, confirmMessage }: { gameId: string; label: string; confirmMessage: string }) {
+  return (
+    <ActionForm action={cancelGameAction}>
+      <input type="hidden" name="gameId" value={gameId} />
+      <SubmitButton className={buttonStyles.danger} pendingText="Ending…" confirmMessage={confirmMessage}>
+        {label}
+      </SubmitButton>
+    </ActionForm>
+  );
+}

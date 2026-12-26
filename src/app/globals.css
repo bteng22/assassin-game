@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* GTA 6-inspired theme: Vice City at night. Neon pink, sunset gradients, heavy condensed type.
+   No images; every effect is CSS. */
+@theme inline {
+  --font-display: var(--font-anton), Impact, "Arial Narrow Bold", sans-serif;
+  --font-hud: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@theme {
+  --color-night: #0e0a1a;
+  --color-card: #1a1430;
+  --color-line: #3b2d5c;
+  --color-ink: #f7f2ff;
+  --color-soft: #d5c8ee;
+  --color-muted: #9d8fbd;
+  --color-accent: #ff2e88;
+  --color-accent-dark: #b8135f;
+  --color-sunset: #ff8a3d;
+  --color-violet: #8a3ffc;
+  --color-alive: #22e1a0;
+  --color-wasted: #e3262f;
+  --color-gold: #ffd23f;
+  --color-sticky: #ffe45c;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  color: var(--color-ink);
+  background-color: var(--color-night);
+  /* A sunset glow along the top of the page. */
+  background-image:
+    radial-gradient(120% 50% at 50% 0%, rgb(255 46 136 / 0.28), transparent 70%),
+    radial-gradient(90% 35% at 85% 0%, rgb(255 138 61 / 0.22), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+/* Headlines are always uppercase, like the game's HUD. */
+.font-display {
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* Text filled with the Vice City sunset. */
+.text-sunset {
+  background-image: linear-gradient(90deg, var(--color-sunset), var(--color-accent) 55%, var(--color-violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
