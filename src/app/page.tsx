@@ -36,7 +36,7 @@ export default function Home() {
         </ol>
       </Card>
       <StickyNote>
-        &ldquo;And remember don&apos;t ever, for any reason, do anything, to anyone, for any reason, ever, no
+        &ldquo;And remember, to survive don&apos;t ever, for any reason, do anything, to anyone, for any reason, ever, no
         matter what, no matter where, or who, or who you are with, or where you are going, or where
         you&apos;ve been, ever, for any reason whatsoever.&rdquo;
       </StickyNote>
