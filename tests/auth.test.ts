@@ -110,6 +110,18 @@ describe("super admin", () => {
     expectOk(await startGame(t.db, newAdmin, { gameId: game.gameId }));
   });
 
+  it("refuses an admin link to a player in that game, leaving the link usable", async () => {
+    const superAdmin = await newSuperAdmin(t.db);
+    const game = await createSetupGame(t.db, { players: 3 });
+    const { token } = expectOk(await createAdminClaimLink(t.db, superAdmin, { gameId: game.gameId }));
+    expect(await claimAdmin(t.db, game.players[0].viewer, { gameId: game.gameId, token })).toEqual({
+      ok: false,
+      error: "admin_cannot_play",
+    });
+    expect(await getAdminGame(t.db, game.players[0].viewer, game.gameId)).toBeNull();
+    expectOk(await claimAdmin(t.db, await newViewer(t.db), { gameId: game.gameId, token }));
+  });
+
   it("does not issue admin links for ended games", async () => {
     const superAdmin = await newSuperAdmin(t.db);
     const game = await createSetupGame(t.db, { players: 3 });

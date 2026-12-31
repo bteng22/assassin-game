@@ -59,7 +59,7 @@ PostgreSQL on Neon
 **Layer rules:**
 1. `game/engine` is pure TypeScript and is tested without a database.
 2. Only `server/services` writes to the database. Every write runs inside one transaction.
-3. Only `server/queries/me.ts` may read `target_player_id` and `contract_id`, and only for the viewer's own player row.
+3. Only `server/queries/me.ts` and `server/queries/admin.ts` may read `target_player_id` and `contract_id`: `me.ts` only for the viewer's own player row, `admin.ts` only for an admin with no seat in the game.
 4. Pages never import the database client directly.
 
 **Request style:** every mutation is a Server Action that ends in a redirect (Post/Redirect/Get). Refreshing a page never resubmits a form. All routes are dynamic and uncached.
@@ -117,6 +117,7 @@ Primary key `(game_id, browser_id)`. A game can have more than one admin browser
 | status | enum `active`, `eliminated` | |
 | target_player_id | uuid, nullable | Current target. Null before start, after elimination, for the winner, and after cancellation. |
 | contract_id | uuid, nullable | Current contract. Null in the same cases. |
+| contract_replaced_by_boss | bool, default false | True while the player holds a contract an admin wrote for them during play. Cleared when they inherit a contract, are eliminated, or the game is cancelled. Drives the "Updated by the Boss" label. |
 | elimination_count | int, default 0 | Brag stat. |
 | finish_rank | int, nullable | 1 = winner. Set when eliminated or when winning. |
 | joined_at, eliminated_at | timestamptz | |
@@ -281,14 +282,15 @@ This serializes all writes within one game: joins, contract edits, start, elimin
 | Service | Allowed when | Who | Effect |
 |---|---|---|---|
 | `createGame(name)` | always | anyone | Insert game in `setup` with a random invite code. Add the browser to `game_admins`. |
-| `joinGame(inviteCode, name)` | `setup`, fewer than 100 players | anyone with the code | If this browser already has a seat, return it. Otherwise validate the name and insert the player. |
+| `joinGame(inviteCode, name)` | `setup`, fewer than 100 players | anyone with the code except the game's own admins (the super admin may join) | If this browser already has a seat, return it. Otherwise refuse the game's admins (`admin_cannot_play`), validate the name and insert the player. |
 | `leaveGame` / `removePlayer` | `setup` | the player / admin | Delete the player row. |
 | `addContracts(lines)`, `editContract`, `deleteContract` | `setup` | admin | Trim each line, drop empty lines, insert, update or delete. |
+| `replaceAssignedContract(playerId, expectedContractId, text)` | `active` | admin without a seat in the game | If the player is eliminated or no longer holds `expectedContractId`, return `assignment_changed`. Same text is a no-op. Otherwise insert the text as a new contract, point the player at it and set `contract_replaced_by_boss`. Check invariants. |
 | `startGame` | `setup` | admin | Check counts. Run `createAssignments` with `crypto.randomInt`. Write assignments. Set status `active` and `started_at`. Check invariants. |
 | `assassinate(expectedTargetId, expectedContractId)` | `active` | the assassin's own browser | See 7.3. |
 | `cancelGame` | `setup` or `active` | admin | Set status `cancelled` and `ended_at`. Clear all targets and contracts, so unfinished assignments can never be revealed. |
 | `createAdminClaimLink` | `setup` or `active` | super admin | See 5.4. |
-| `claimAdmin(token)` | `setup` or `active` | anyone with the token | See 5.4. |
+| `claimAdmin(token)` | `setup` or `active` | anyone with the token except a player in the game | See 5.4. A player in the game gets `admin_cannot_play` and the link stays valid. |
 | `deleteGame` | any status | super admin | Set `deleted_at`. If the game is in setup or active, cancel it in the same transaction. |
 
 Domain errors such as `stale`, `not_admin`, `name_taken` and `not_enough_contracts` are returned as typed results and shown as friendly messages. They are not thrown as exceptions.
@@ -310,8 +312,9 @@ BEGIN
   result = engine.eliminate(players, me.id, expected)  -- stale / not_active / ok
 
   1. update victim: status eliminated, target null, contract null,
-                    eliminated_at now, finish_rank
+                    contract_replaced_by_boss false, eliminated_at now, finish_rank
   2. update me:     target and contract = inherited values (null if final),
+                    contract_replaced_by_boss false,
                     elimination_count + 1, finish_rank 1 if final
   3. insert elimination (sequence = previous count + 1, completed contract)
   4. if final: game status completed, ended_at now, winner = me
@@ -322,7 +325,7 @@ redirect to the player dashboard
 
 The victim is updated before the assassin because of the unique indexes. The victim must release their target and contract before the assassin takes them.
 
-**Why `expected` is enough for staleness:** a player's target only ever moves forward along the chain, and contracts are never reused, so the same `(target, contract)` pair can never come back. The confirmation form posts the pair the player saw, as hidden fields.
+**Why `expected` is enough for staleness:** a player's target only ever moves forward along the chain, and contracts are never reused, so the same `(target, contract)` pair can never come back. An admin's replacement is a new contract row for the same reason. The confirmation form posts the pair the player saw, as hidden fields.
 
 ---
 
@@ -331,14 +334,15 @@ The victim is updated before the assassin because of the unique indexes. The vic
 | Module | Used by | May read assignments? |
 |---|---|---|
 | `queries/public.ts` | homepage, public game page, results | No. Selects explicit columns only, never `target_player_id` or `contract_id`. |
-| `queries/me.ts` | player dashboard, confirmation page | Only the viewer's own player row, located by `browser_id`. |
-| `queries/admin.ts` | admin and super admin dashboards | No. Adds the invite code and the contract pool during setup. |
+| `queries/me.ts` | player dashboard, confirmation page | Only the viewer's own player row, located by `browser_id`. Includes `contract_replaced_by_boss` as the "Updated by the Boss" label. |
+| `queries/admin.ts` | admin and super admin dashboards | Every active player's assignment, only while the game is `active` and only for an admin with no seat in the game. Adds the invite code and the contract pool during setup. |
 
 Additional rules:
+- A game's own admins never hold a seat in it. The super admin may join any game, so any admin (or super admin) with a seat in a game, including seats that predate this rule, can't see or replace that game's assignments.
 - The elimination history, including contracts, is returned only for `completed` and `cancelled` games.
 - An eliminated player sees who eliminated them and their own past eliminations, including the contracts they completed.
 - Deleted games return "not found" to everyone except the super admin.
-- A test asserts that the objects returned by public and admin queries never contain `targetId` or `contractId` keys.
+- A test asserts that the objects returned by public queries, and by admin queries apart from `assignments`, never contain `targetId` or `contractId` keys.
 
 ---
 
@@ -352,7 +356,7 @@ Additional rules:
 | `/g/[gameId]` | Public game page: roster and status, or results when completed or cancelled. |
 | `/g/[gameId]/play` | Player dashboard: waiting for start, active assignment, eliminated, or game over. |
 | `/g/[gameId]/play/confirm` | Assassination confirmation: "Have you successfully completed your contract against [Target]?" |
-| `/g/[gameId]/admin` | Admin dashboard: setup or active. Includes the invite link and contract management. |
+| `/g/[gameId]/admin` | Admin dashboard: setup or active. Includes the invite link and contract management in setup, and every assignment with contract replacement during play. |
 | `/g/[gameId]/claim-admin` | Claim admin from a super admin link. |
 | `/super-admin` | Sign-in form, or the super admin dashboard when signed in. |
 
@@ -392,14 +396,14 @@ Run against the Docker Compose database. A global setup migrates a template data
 - Retry: the same `assassinate` call twice returns the same result and records one elimination.
 - Stale: an assassination with an outdated `expected` pair is rejected and changes nothing.
 - Concurrency: with Alice → Bob → Charlie, run Alice's and Bob's submissions in parallel many times. Each run ends in one of the two outcomes the PRD allows, and invariants hold.
-- Authorization: non-admins cannot start, cancel or edit; the super admin can; a rotated super admin code revokes access; a claim token works once.
-- Privacy: public and admin query results contain no assignment fields; elimination history is hidden while the game is active.
-- Lifecycle: no joins after start, no contract edits after start, no assassinations after completion or cancellation.
+- Authorization: non-admins cannot start, cancel, edit or replace contracts; the super admin can; a rotated super admin code revokes access; a claim token works once; a game's own admins cannot join it, the super admin can, and players cannot claim admin.
+- Privacy: public query results contain no assignment fields; admin results contain them only in `assignments`, only during play and never for an admin with a seat; elimination history is hidden while the game is active.
+- Lifecycle: no joins after start, no pool edits after start, contract replacement only during play with stale-edit and stale-confirmation protection, no assassinations after completion or cancellation.
 
 ## 10.3 UI tests
 
 - Playwright tests in `e2e/` at a phone viewport, against a production build (`npm run test:e2e`, also in CI):
-  - Happy path: create game, join three players in separate browser contexts, start, eliminate twice, see results.
+  - Happy path: create game, join three players in separate browser contexts, start, replace a contract as the admin, eliminate twice, see results.
   - Super admin: sign in, generate an admin link, claim it once, delete the game.
 - Manual check on iOS Safari and Android Chrome before the first real game.
 

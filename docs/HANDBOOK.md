@@ -20,23 +20,23 @@ It's an honor system: no proof is required. Tap **Assassinate Target**, confirm 
 | Role | Who | Can |
 |---|---|---|
 | **Player** (the "crew") | Anyone with the invite link | Join during setup, see their own target and contract, report hits. |
-| **Admin** ("Boss") | Whoever created the game, in that browser | Manage players and contracts in setup, start the game, cancel it. Never sees targets or contracts. |
-| **Super admin** ("Kingpin") | You, with the secret code | Everything an admin can do, in every game. Hand a game to a new admin, delete games. Also never sees targets or contracts. |
+| **Admin** ("Boss") | Whoever created the game, in that browser | Manage players and contracts in setup, start the game, cancel it. During play, sees every target and contract and can swap out a contract that's too hard. Moderates only: can't play. |
+| **Super admin** ("Kingpin") | You, with the secret code | Everything an admin can do, in every game. Hand a game to a new admin, delete games. Can join games as a player; in a game you've joined, you can't see or edit its assignments. |
 
-Admins can play in their own game too: join with the invite link from the same browser.
+The Boss runs the game and can't join it, because they can see everyone's assignment. To play, someone else has to create the game. The Kingpin can still join any game with its invite link.
 
 ## Game lifecycle
 
 1. **Recruiting** (setting up): the admin creates the game, adds contracts (one per line), and shares the invite link. Players join with a display name. Players can leave and the admin can remove players.
 2. **Start:** requires at least **3 players** and **at least as many contracts as players**. Extra contracts are fine and simply go unused. Contracts are never reused. On start, everyone is placed in one random loop (A → B → C → … → A) and each player gets a different contract.
-3. **Live** (in progress): no joining, no contract edits. Players report hits; the assassin inherits the victim's target and contract.
+3. **Live** (in progress): no joining and no new contracts, but the Boss can replace a player's contract. Players report hits; the assassin inherits the victim's target and contract.
 4. **Mission passed** (completed): when one player is left, the game ends automatically and that player wins. Results become public, including every contract and who got whom.
 5. **Mission failed** (cancelled): the admin or super admin can call the game off at any time before it ends. No winner.
 
 ## Rules worth remembering
 
 - **Ranking is by survival.** The winner is first, then whoever was eliminated last, and so on. Hit counts are only for bragging.
-- **Secrets stay secret until the end.** During a game, the public page shows only who's alive or eliminated. Nobody (players, admins or the super admin) can see anyone else's target or contract until the game ends.
+- **Secrets stay secret until the end.** During a game, the public page shows only who's alive or eliminated. Players never see anyone else's target or contract until the game ends. Only the Boss and the Kingpin can see them, and never in a game they're playing.
 - **Double taps are safe.** Confirming the same hit twice changes nothing.
 - **Stale confirmations are rejected.** If your target changed since you loaded the page (for example, you were just eliminated, or your target took someone out), the app tells you to refresh instead of applying it.
 - **Final two:** they target each other. Whoever confirms first wins.
@@ -67,6 +67,15 @@ Admins can play in their own game too: join with the invite link from the same b
 | `/super-admin` | Super admin sign-in and dashboard of every game. |
 
 There's no separate API: forms post to the server directly (Next.js Server Actions).
+
+## Admin tasks
+
+**A contract is too hard or impossible (during play):**
+1. Open the game's **Manage** page and tap **Show assignments**. Keep the screen to yourself: it shows everyone's target and contract.
+2. Find the player, tap **Edit contract**, rewrite it, and tap **Save**.
+3. Tell the player to refresh their mission page. The new contract shows an **Updated by the Boss** label. If they had the old one open and try to report a hit with it, the app tells them to refresh first.
+
+If someone reports a hit while you're editing, saving tells you the assignment changed. Refresh and check it again.
 
 ## Super admin tasks
 
@@ -125,7 +134,7 @@ Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CS
 |---|---|
 | `src/game/engine.ts` | Pure game rules: assign targets, eliminate, check the target loop is valid. No database. |
 | `src/server/services/` | Every change to data. Each runs in one transaction that locks the game first, so simultaneous hits can't corrupt the loop. |
-| `src/server/queries/` | Reads. Only `queries/me.ts` reads targets and contracts, and only the viewer's own. |
+| `src/server/queries/` | Reads. Players' targets and contracts are read only in `queries/me.ts`, and only the viewer's own. `queries/admin.ts` shows admins every assignment during play. |
 | `src/server/auth.ts`, `session.ts` | Browser sessions (cookie `sid`), admin checks, super admin sign-in. |
 | `src/server/db/schema.ts`, `drizzle/` | Database tables and the generated SQL migrations. |
 | `src/app/` | Pages. Shared UI and the GTA-style theme are in `src/app/ui/` and `src/app/globals.css`. |
@@ -166,7 +175,7 @@ npm run dev              # http://localhost:3000
 ## Gotchas
 
 - **Don't run `npx vercel env pull` into `.env.local`.** It would replace your local Docker `DATABASE_URL` with the production one. If you need production values locally, pull into a separate file: `npx vercel env pull .env.production.local --environment production`, and delete it when done.
-- **Only the viewer's own target and contract are ever read**, in `queries/me.ts`. Keep it that way when adding features; the privacy tests in `tests/privacy.test.ts` check it.
+- **Players only ever read their own target and contract**, in `queries/me.ts`. Admins read every assignment in `queries/admin.ts`, which is safe only because a viewer with a seat in the game (for example the super admin after joining) gets no assignments. Keep both rules when adding features; the privacy tests in `tests/privacy.test.ts` check them.
 - **Pages that read cookies, params or the database must do it inside `<Suspense>`** (the app uses `cacheComponents`). Copy the pattern from any existing page.
 - **Styling constants go in `src/app/ui/styles.ts`**, not in `"use client"` files, or server-rendered pages lose their styles.
 - **The theme only nods to GTA.** Don't add Rockstar logos, game artwork or the Pricedown font (its web license is paid).

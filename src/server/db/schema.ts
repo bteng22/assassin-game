@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   foreignKey,
   index,
@@ -95,6 +96,8 @@ export const players = pgTable(
     status: playerStatus("status").notNull().default("active"),
     targetPlayerId: uuid("target_player_id"),
     contractId: uuid("contract_id"),
+    /** True while the player holds a contract the Boss wrote for them during play. */
+    contractReplacedByBoss: boolean("contract_replaced_by_boss").notNull().default(false),
     eliminationCount: integer("elimination_count").notNull().default(0),
     /** 1 = winner. Set when eliminated or when winning. */
     finishRank: integer("finish_rank"),

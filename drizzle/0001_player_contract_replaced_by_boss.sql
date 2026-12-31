@@ -1,0 +1,1 @@
+ALTER TABLE "players" ADD COLUMN "contract_replaced_by_boss" boolean DEFAULT false NOT NULL;

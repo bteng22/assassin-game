@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { findMyPlayer, isGameAdmin, type Viewer } from "../auth";
+import { findMyPlayer, isGameAdmin, isListedGameAdmin, type Viewer } from "../auth";
 import type { Db } from "../db/client";
 import { contracts, eliminations, gameAdmins, games, players } from "../db/schema";
 import { isUuid } from "../services/common";
@@ -174,7 +174,14 @@ export async function getJoinInfo(
   db: Db,
   viewer: Viewer,
   inviteCode: string,
-): Promise<{ gameId: string; name: string; status: GameListItem["status"]; alreadyJoined: boolean } | null> {
+): Promise<{
+  gameId: string;
+  name: string;
+  status: GameListItem["status"];
+  alreadyJoined: boolean;
+  /** True for this game's own admins, who can't play in it. The super admin may play, so isn't included. */
+  viewerIsAdmin: boolean;
+} | null> {
   const [game] = await db
     .select({ id: games.id, name: games.name, status: games.status })
     .from(games)
@@ -185,5 +192,6 @@ export async function getJoinInfo(
     name: game.name,
     status: game.status,
     alreadyJoined: !!(await findMyPlayer(db, viewer, game.id)),
+    viewerIsAdmin: await isListedGameAdmin(db, viewer, game.id),
   };
 }

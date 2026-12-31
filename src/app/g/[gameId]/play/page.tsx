@@ -113,6 +113,11 @@ function ActiveDashboard({ mine }: { mine: MyGame }) {
         <div className="border-t border-line pt-4">
           <Eyebrow>Your contract</Eyebrow>
           <p className="mt-1 break-words text-lg font-semibold leading-snug">{assignment.contract}</p>
+          {assignment.updatedByBoss && (
+            <p className="mt-1 font-hud text-xs font-bold uppercase tracking-widest text-gold">
+              Updated by the Boss
+            </p>
+          )}
         </div>
         <Link href={`/g/${mine.game.id}/play/confirm`} className={buttonStyles.kill}>
           Assassinate Target

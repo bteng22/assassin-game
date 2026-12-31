@@ -6,7 +6,7 @@ import { getMyGame } from "@/server/queries/me";
 import { getPublicGame } from "@/server/queries/public";
 import { assassinate } from "@/server/services/assassinate";
 import { MAX_CONTRACTS } from "@/server/services/common";
-import { addContracts, deleteContract, editContract } from "@/server/services/contracts";
+import { addContracts, deleteContract, editContract, replaceAssignedContract } from "@/server/services/contracts";
 import { cancelGame, startGame } from "@/server/services/games";
 import { joinGame, leaveGame, removePlayer } from "@/server/services/players";
 import {
@@ -14,6 +14,7 @@ import {
   createSetupGame,
   createStartedGame,
   expectOk,
+  newSuperAdmin,
   newViewer,
   readChain,
   setupTestDb,
@@ -141,6 +142,17 @@ describe("joining", () => {
     });
   });
 
+  it("keeps a game's own admins out of it, but lets the super admin play", async () => {
+    const game = await createSetupGame(t.db, { players: 1 });
+    expect(await joinGame(t.db, game.admin, { inviteCode: game.inviteCode, displayName: "Boss" })).toEqual({
+      ok: false,
+      error: "admin_cannot_play",
+    });
+    const superAdmin = await newSuperAdmin(t.db);
+    expect(expectOk(await joinGame(t.db, superAdmin, { inviteCode: game.inviteCode, displayName: "Kingpin" })))
+      .toMatchObject({ gameId: game.gameId, alreadyJoined: false });
+  });
+
   it(`caps a game at ${MAX_PLAYERS} players`, async () => {
     const game = await createSetupGame(t.db, { players: MAX_PLAYERS, contracts: 0 });
     const result = await joinGame(t.db, await newViewer(t.db), {
@@ -231,6 +243,87 @@ describe("contracts", () => {
     expect(await deleteContract(t.db, game.admin, { gameId: game.gameId, contractId: c.id })).toEqual({
       ok: false,
       error: "game_not_in_setup",
+    });
+  });
+});
+
+describe("replacing a contract during play", () => {
+  it("gives the player the new contract, rejects confirmations of the old one and records the new one", async () => {
+    const game = await createStartedGame(t.db, 4);
+    const [hunter, bystander] = game.players;
+    const before = await confirmationFor(t.db, hunter.viewer, game.gameId);
+    const replace = (expectedContractId: string, description: string) =>
+      replaceAssignedContract(t.db, game.admin, {
+        gameId: game.gameId,
+        playerId: hunter.playerId,
+        expectedContractId,
+        description,
+      });
+
+    expect(expectOk(await replace(before.expectedContractId, "  Get a high five  ")).changed).toBe(true);
+    const mine = (await getMyGame(t.db, hunter.viewer, game.gameId))!.assignment!;
+    expect(mine).toMatchObject({ targetId: before.expectedTargetId, contract: "Get a high five", updatedByBoss: true });
+    expect((await getMyGame(t.db, bystander.viewer, game.gameId))!.assignment!.updatedByBoss).toBe(false);
+    expect(expectOk(await replace(mine.contractId, "Get a high five")).changed).toBe(false);
+
+    // The hunter's target also gets a new contract, which the hunter will inherit.
+    const victimBefore = (await readChain(t.db, game.gameId)).find((p) => p.id === before.expectedTargetId)!;
+    expectOk(
+      await replaceAssignedContract(t.db, game.admin, {
+        gameId: game.gameId,
+        playerId: victimBefore.id,
+        expectedContractId: victimBefore.contractId!,
+        description: "Get a fist bump",
+      }),
+    );
+
+    expect(await assassinate(t.db, hunter.viewer, before)).toEqual({ ok: false, error: "stale" });
+    expectOk(await assassinate(t.db, hunter.viewer, await confirmationFor(t.db, hunter.viewer, game.gameId)));
+    const [hit] = await t.db.select().from(eliminations).where(eq(eliminations.gameId, game.gameId));
+    expect(hit.contractId).toBe(mine.contractId);
+    // An inherited contract wasn't written for the hunter, so it isn't flagged for them.
+    expect((await getMyGame(t.db, hunter.viewer, game.gameId))!.assignment).toMatchObject({
+      contract: "Get a fist bump",
+      updatedByBoss: false,
+    });
+
+    // The admin's view is out of date now that the hunter inherited a new contract.
+    expect(await replace(mine.contractId, "Too late")).toEqual({ ok: false, error: "assignment_changed" });
+    const victim = game.players.find((p) => p.playerId === before.expectedTargetId)!;
+    expect(
+      await replaceAssignedContract(t.db, game.admin, {
+        gameId: game.gameId,
+        playerId: victim.playerId,
+        expectedContractId: before.expectedContractId,
+        description: "Anything",
+      }),
+    ).toEqual({ ok: false, error: "assignment_changed" });
+  });
+
+  it("is limited to admins, active games and valid contracts", async () => {
+    const game = await createStartedGame(t.db, 3);
+    const [p] = game.players;
+    const { expectedContractId } = await confirmationFor(t.db, p.viewer, game.gameId);
+    const input = { gameId: game.gameId, playerId: p.playerId, expectedContractId, description: "Wave" };
+
+    for (const viewer of [p.viewer, await newViewer(t.db)]) {
+      expect(await replaceAssignedContract(t.db, viewer, input)).toEqual({ ok: false, error: "forbidden" });
+    }
+    for (const description of ["  ", "x".repeat(281)]) {
+      expect(await replaceAssignedContract(t.db, game.admin, { ...input, description })).toEqual({
+        ok: false,
+        error: "invalid_contract",
+      });
+    }
+    const other = await createStartedGame(t.db, 3);
+    expect(
+      await replaceAssignedContract(t.db, game.admin, { ...input, playerId: other.players[0].playerId }),
+    ).toEqual({ ok: false, error: "not_found" });
+
+    expectOk(await cancelGame(t.db, game.admin, { gameId: game.gameId }));
+    expect(await replaceAssignedContract(t.db, game.admin, input)).toEqual({
+      ok: false,
+      error: "game_not_active",
     });
   });
 });

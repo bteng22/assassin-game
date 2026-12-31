@@ -13,6 +13,7 @@ import { RefreshButton } from "../../../ui/refresh-button";
 import { ShareLink } from "../../../ui/share-link";
 import {
   AddContractsForm,
+  AssignmentItem,
   CancelGameForm,
   ContractItem,
   RemovePlayerButton,
@@ -74,12 +75,10 @@ function SetupDashboard({ game, origin }: { game: AdminGame; origin: string }) {
     <>
       <Card title="Invite your crew">
         <p className="text-sm text-soft">
-          Send this link to your friends. Only you can see it. To play yourself, join from this browser.
+          Send this link to your friends. Only you can see it. As the Boss you run the game, so you
+          can&apos;t join it yourself.
         </p>
         <ShareLink url={inviteUrl} shareTitle={`Join ${game.name}`} />
-        <Link href={`/join/${game.inviteCode}`} className={buttonStyles.secondary}>
-          Join as a player
-        </Link>
       </Card>
 
       <Card title="Start the game">
@@ -167,12 +166,48 @@ function ActiveDashboard({ game }: { game: AdminGame }) {
         </ul>
         <RefreshButton />
       </Card>
+      <AssignmentsCard game={game} />
       <CancelGameForm
         gameId={game.id}
         label="End game"
         confirmMessage="End the game now? It will be cancelled with no winner."
       />
     </>
+  );
+}
+
+function AssignmentsCard({ game }: { game: AdminGame }) {
+  if (game.viewerIsPlayer) {
+    return (
+      <Card title="Assignments">
+        <p className="text-sm text-soft">
+          You&apos;re also playing in this game, so you can&apos;t see or change anyone&apos;s assignment.
+        </p>
+      </Card>
+    );
+  }
+  const assignments = game.assignments ?? [];
+  return (
+    <Card title="Assignments">
+      <details>
+        <summary className={`${buttonStyles.secondary} cursor-pointer list-none`}>
+          Show assignments ({assignments.length})
+        </summary>
+        <p className="mt-3 text-sm text-soft">
+          Secret. Edit a contract that&apos;s too hard; the player sees the new one when they refresh.
+        </p>
+        <ul className="divide-y divide-line">
+          {assignments.map((assignment) => (
+            // Keyed on the contract too, so the edit panel closes after a successful save.
+            <AssignmentItem
+              key={`${assignment.playerId}:${assignment.contractId}`}
+              gameId={game.id}
+              assignment={assignment}
+            />
+          ))}
+        </ul>
+      </details>
+    </Card>
   );
 }
 

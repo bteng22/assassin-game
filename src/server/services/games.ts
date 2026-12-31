@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { assertInvariants, createAssignments, type ChainPlayer } from "@/game/engine";
-import { isGameAdmin, randomToken, sha256, hashesEqual, type Viewer } from "../auth";
+import { findMyPlayer, isGameAdmin, randomToken, sha256, hashesEqual, type Viewer } from "../auth";
 import type { Db, Tx } from "../db/client";
 import { contracts, gameAdmins, games, players } from "../db/schema";
 import {
@@ -94,7 +94,7 @@ async function cancelLockedGame(tx: Tx, game: LockedGame): Promise<void> {
   // Clearing unfinished assignments guarantees they can never be revealed later.
   await tx
     .update(players)
-    .set({ targetPlayerId: null, contractId: null })
+    .set({ targetPlayerId: null, contractId: null, contractReplacedByBoss: false })
     .where(eq(players.gameId, game.id));
   await tx
     .update(games)
@@ -149,6 +149,8 @@ export async function claimAdmin(
     if (!game.adminClaimTokenHash || !hashesEqual(game.adminClaimTokenHash, sha256(input.token))) {
       return fail("invalid_token");
     }
+    // Checked after the token, so a player can't use this to learn whether a link is still valid.
+    if (await findMyPlayer(tx, viewer, game.id)) return fail("admin_cannot_play");
     await tx.insert(gameAdmins).values({ gameId: game.id, browserId }).onConflictDoNothing();
     await tx.update(games).set({ adminClaimTokenHash: null }).where(eq(games.id, game.id));
     return { ok: true };

@@ -8,6 +8,13 @@
       "when": 1798308122034,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798691734239,
+      "tag": "0001_player_contract_replaced_by_boss",
+      "breakpoints": true
     }
   ]
 }

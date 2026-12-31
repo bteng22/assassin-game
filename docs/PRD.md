@@ -38,7 +38,7 @@ The following principles should guide all implementation decisions.
 1. **Keep it simple:** Avoid features that don't directly support gameplay.
 2. **Honor system:** Players are trusted to report legitimate assassinations. No target confirmation or evidence is required.
 3. **Immediate eliminations:** Submitting an assassination immediately updates the game.
-4. **Privacy:** Players can only see their own active target and contract. Nobody else, including administrators and the super administrator, can see active targets or contracts.
+4. **Privacy:** Players can only see their own active target and contract. Other players and the public never see active targets or contracts. Administrators moderate rather than play, so they can see every active assignment in order to replace unworkable contracts. The super administrator can too, except in a game they have joined as a player.
 5. **Automatic inheritance:** The assassin inherits the eliminated player's target and contract.
 6. **Public games:** Game names, rosters, statuses and results are public to anyone who visits the site. Only invite links and active assignments are private.
 7. **Historical games:** Completed and cancelled games are saved and accessible from the homepage.
@@ -54,9 +54,9 @@ There are three roles: game administrator, player and super administrator.
 
 ## 3.1 Administrator
 
-The administrator creates and manages games.
+The administrator creates, moderates and manages games.
 
-An administrator may also participate as a normal player.
+An administrator cannot participate as a player in a game they administer, because they can see every assignment once it starts.
 
 **Administrator permissions:**
 - Create a game.
@@ -67,16 +67,16 @@ An administrator may also participate as a normal player.
 - Remove players before the game starts.
 - Start the game.
 - View the current game status.
+- View every active player's target and contract while the game is active.
+- Replace an active player's contract while the game is active, for example when it is too hard or impossible.
 - Cancel a game during setup or while it is active. "End Game" means "Cancel with no winner."
 
 The administrator does not need:
 - Dispute resolution.
 - Elimination approval.
-- Contract editing after the game starts.
 - Manual target reassignment.
-- Access to other players' secret assignments.
 
-An administrator who participates in the game must have exactly the same information and gameplay permissions as other players.
+Administrator sessions created before this rule may already hold a player seat in a game. Such an administrator cannot view or replace that game's assignments.
 
 ## 3.2 Player
 
@@ -116,9 +116,8 @@ The super administrator is a single site-wide role held by the site owner. It ex
 - Delete any game. Deleting hides the game from the homepage and public pages but keeps its data in the database.
 
 **Restrictions:**
-- The super administrator cannot view active targets or contracts.
-- The super administrator cannot eliminate players, reassign targets, edit contracts after the game starts, or modify completed games.
-- The super administrator may join games as a normal player, with no gameplay advantage.
+- The super administrator cannot eliminate players, reassign targets, or modify completed games.
+- A browser signed in as super administrator can join games as a player. In a game it has joined, it cannot view or replace that game's assignments.
 
 **Acceptance criteria:**
 - Super administrator permissions are enforced server-side.
@@ -184,8 +183,8 @@ When the administrator starts the game:
 - Target assignments are randomized.
 - Contract assignments are randomized.
 - Players can only view their own assignments.
-- The administrator does not automatically have access to other players' assignments.
-- The player roster and contract pool are locked.
+- Administrators can view every active assignment and replace an active player's contract.
+- The player roster and target loop are locked. The contract pool is locked except for administrator replacements.
 - Players cannot join once the game has started.
 
 ## 4.3 Completed state
@@ -673,19 +672,17 @@ Display:
 - Number of eliminated players.
 - Public player roster.
 - Game status.
+- Every active player's target and contract, collapsed until the administrator opens them.
 
 Allow:
+- Replacing an active player's contract. The replacement is saved as a new contract, so a confirmation of the old one is rejected as stale, and the player sees an "Updated by the Boss" label.
 - Cancelling the game ("End Game"). The game ends with no winner.
 
 Do not provide:
 - Target reassignment.
-- Contract editing.
 - Dispute resolution.
 - Manual elimination approval.
 - Undoing eliminations.
-- Access to all secret assignments.
-
-The administrator should have no special gameplay advantage.
 
 ## 11.3 Super administrator dashboard
 
@@ -698,7 +695,7 @@ Allow, for any game:
 - Generating a new administrator link (setup and active games only).
 - Deleting the game (hides it; data is kept).
 
-The super administrator dashboard never displays targets or contracts.
+The super administrator dashboard itself never displays targets or contracts. They appear only on a game's administrator dashboard.
 
 ---
 
@@ -835,7 +832,7 @@ Do NOT implement the following:
 - Spectator mode.
 - Public leaderboard during active games.
 - General preset contract libraries.
-- Admin-created contracts after game start.
+- Adding contracts to the pool after game start. (Replacing an active player's contract is allowed.)
 - GPS tracking.
 - Safe zones.
 - Safe hours.
@@ -859,4 +856,4 @@ Do NOT implement the following:
 - Voluntary forfeit or dropping out of an active game.
 - Contract reuse.
 - Permanently deleting games.
-- Showing targets or contracts to administrators or the super administrator.
+- Game administrators playing in games they administer.

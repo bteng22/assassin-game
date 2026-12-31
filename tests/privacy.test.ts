@@ -1,13 +1,16 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { contracts } from "@/server/db/schema";
+import { contracts, gameAdmins, players } from "@/server/db/schema";
 import { getAdminGame } from "@/server/queries/admin";
 import { getMyGame } from "@/server/queries/me";
 import { getJoinInfo, getPublicGame, listHomepageGames } from "@/server/queries/public";
 import { assassinate } from "@/server/services/assassinate";
-import { cancelGame } from "@/server/services/games";
+import { replaceAssignedContract } from "@/server/services/contracts";
+import { cancelGame, startGame } from "@/server/services/games";
+import { joinGame } from "@/server/services/players";
 import {
   confirmationFor,
+  createSetupGame,
   createStartedGame,
   expectOk,
   newSuperAdmin,
@@ -62,11 +65,70 @@ describe("privacy during an active game", () => {
     for (const admin of [game.admin, superAdmin]) {
       const adminGame = await getAdminGame(t.db, admin, game.gameId);
       expect(adminGame!.contracts).toBeNull();
-      // The invite code is the admin's to share, but it is cleared once the game starts.
-      const { inviteCode, ...rest } = adminGame!;
+      // The invite code is the admin's to share, but it is cleared once the game starts. Admins
+      // moderate rather than play, so the assignments are theirs to see; the next test checks them.
+      const { inviteCode, assignments, ...rest } = adminGame!;
       expect(inviteCode).toBeNull();
+      expect(assignments).not.toBeNull();
       expectNoSecrets(rest, secrets);
     }
+  });
+
+  it("shows admins every active assignment, except an admin who also holds a seat", async () => {
+    const game = await createSetupGame(t.db, { players: 3, contracts: 5 });
+    const superAdmin = await newSuperAdmin(t.db);
+    // The super admin may join; the game's own admin can only hold a seat from before admins were barred.
+    expectOk(await joinGame(t.db, superAdmin, { inviteCode: game.inviteCode, displayName: "Kingpin" }));
+    await t.db.insert(players).values({
+      gameId: game.gameId,
+      browserId: game.admin.browserId!,
+      displayName: "Old boss",
+      displayNameKey: "old boss",
+    });
+    expectOk(await startGame(t.db, game.admin, { gameId: game.gameId }));
+    const [first] = game.players;
+    expectOk(await assassinate(t.db, first.viewer, await confirmationFor(t.db, first.viewer, game.gameId)));
+
+    const moderator = await newViewer(t.db);
+    await t.db.insert(gameAdmins).values({ gameId: game.gameId, browserId: moderator.browserId });
+    const chain = await readChain(t.db, game.gameId);
+    const nameOf = new Map(
+      (await t.db.select().from(players).where(eq(players.gameId, game.gameId))).map((p) => [p.id, p.displayName]),
+    );
+    const descriptionOf = new Map(
+      (await t.db.select().from(contracts).where(eq(contracts.gameId, game.gameId))).map((c) => [c.id, c.description]),
+    );
+    const expected = chain
+      .filter((p) => p.status === "active")
+      .map((p) => ({
+        playerId: p.id,
+        playerName: nameOf.get(p.id),
+        targetName: nameOf.get(p.targetId!),
+        contractId: p.contractId,
+        contract: descriptionOf.get(p.contractId!),
+      }));
+    const view = await getAdminGame(t.db, moderator, game.gameId);
+    expect(view!.viewerIsPlayer).toBe(false);
+    expect(view!.assignments).toHaveLength(expected.length);
+    expect(view!.assignments).toEqual(expect.arrayContaining(expected));
+
+    for (const seated of [game.admin, superAdmin]) {
+      const seatedView = await getAdminGame(t.db, seated, game.gameId);
+      expect(seatedView!.viewerIsPlayer).toBe(true);
+      expect(seatedView!.assignments).toBeNull();
+      const [row] = expected;
+      expect(
+        await replaceAssignedContract(t.db, seated, {
+          gameId: game.gameId,
+          playerId: row.playerId,
+          expectedContractId: row.contractId!,
+          description: "Peek",
+        }),
+      ).toEqual({ ok: false, error: "admin_cannot_play" });
+    }
+
+    expectOk(await cancelGame(t.db, game.admin, { gameId: game.gameId }));
+    expect((await getAdminGame(t.db, moderator, game.gameId))!.assignments).toBeNull();
   });
 
   it("shows each player only their own assignment", async () => {

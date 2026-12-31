@@ -71,13 +71,28 @@ async function ClaimAdminContent({
     );
   }
 
+  if (game.viewerIsPlayer) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <Card>
+          <p className="text-soft">
+            You&apos;re playing in this game, so you can&apos;t also run it. The Boss can see every target and
+            contract. Open this link in a browser that hasn&apos;t joined the game.
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {header}
       <Card title="Boss (admin)">
         <p className="text-sm text-soft">
           You&apos;ve been asked to run this game. As admin you can manage players and contracts, start the game
-          and call it off. You still won&apos;t see anyone&apos;s target or contract.
+          and call it off. During the game you&apos;ll see every target and contract so you can swap out ones
+          that don&apos;t work, which is why the Boss can&apos;t play.
         </p>
         <p className="text-sm text-soft">The link works once, and only in this browser.</p>
         <ClaimAdminForm gameId={game.id} token={token} />

@@ -8,6 +8,7 @@ import {
   deleteContractAction,
   editContractAction,
   removePlayerAction,
+  replaceAssignedContractAction,
   startGameAction,
 } from "./actions";
 
@@ -78,6 +79,48 @@ export function ContractItem({
           </SubmitButton>
         </ActionForm>
       </div>
+    </li>
+  );
+}
+
+export function AssignmentItem({
+  gameId,
+  assignment,
+}: {
+  gameId: string;
+  assignment: { playerId: string; playerName: string; targetName: string; contractId: string; contract: string };
+}) {
+  return (
+    <li className="space-y-2 py-3">
+      <p className="break-words">
+        <strong>{assignment.playerName}</strong> <span className="text-muted">→</span>{" "}
+        <strong>{assignment.targetName}</strong>
+      </p>
+      <p className="break-words font-hud text-sm text-soft">{assignment.contract}</p>
+      <details>
+        <summary className={`${buttonStyles.small} cursor-pointer list-none`}>Edit contract</summary>
+        <ActionForm action={replaceAssignedContractAction} className="mt-2 space-y-2">
+          {(state) => (
+            <>
+              <input type="hidden" name="gameId" value={gameId} />
+              <input type="hidden" name="playerId" value={assignment.playerId} />
+              <input type="hidden" name="expectedContractId" value={assignment.contractId} />
+              <textarea
+                name="description"
+                rows={2}
+                required
+                maxLength={280}
+                aria-label={`New contract for ${assignment.playerName}`}
+                className={inputStyles}
+                defaultValue={state.values?.description ?? assignment.contract}
+              />
+              <SubmitButton className={buttonStyles.small} pendingText="Saving…">
+                Save
+              </SubmitButton>
+            </>
+          )}
+        </ActionForm>
+      </details>
     </li>
   );
 }

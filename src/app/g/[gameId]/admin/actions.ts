@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { getDb } from "@/server/db/client";
 import type { Result } from "@/server/services/common";
-import { addContracts, deleteContract, editContract } from "@/server/services/contracts";
+import { addContracts, deleteContract, editContract, replaceAssignedContract } from "@/server/services/contracts";
 import { cancelGame, startGame } from "@/server/services/games";
 import { removePlayer } from "@/server/services/players";
 import { getViewer } from "@/server/session";
@@ -40,6 +40,17 @@ export async function deleteContractAction(_state: FormState, formData: FormData
     contractId: field(formData, "contractId"),
   });
   return toState(result);
+}
+
+export async function replaceAssignedContractAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const description = field(formData, "description");
+  const result = await replaceAssignedContract(getDb(), await getViewer(), {
+    gameId: field(formData, "gameId"),
+    playerId: field(formData, "playerId"),
+    expectedContractId: field(formData, "expectedContractId"),
+    description,
+  });
+  return toState(result, { description });
 }
 
 export async function removePlayerAction(_state: FormState, formData: FormData): Promise<FormState> {

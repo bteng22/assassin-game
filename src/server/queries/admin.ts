@@ -1,10 +1,22 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
-import { isGameAdmin, type Viewer } from "../auth";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { findMyPlayer, isGameAdmin, type Viewer } from "../auth";
 import type { Db } from "../db/client";
 import { contracts, games, players } from "../db/schema";
 import { isUuid } from "../services/common";
 
-// Admin views never read targets or contracts in play. The contract pool is shown only in setup.
+// Admins moderate and never play, so during play they see every assignment in order to fix
+// unworkable contracts. The contract pool is shown only in setup.
+
+const target = alias(players, "target");
+
+export type AdminAssignment = {
+  playerId: string;
+  playerName: string;
+  targetName: string;
+  contractId: string;
+  contract: string;
+};
 
 export type AdminGame = {
   id: string;
@@ -20,6 +32,9 @@ export type AdminGame = {
   /** Setup only. */
   contracts: { id: string; description: string }[] | null;
   contractCount: number;
+  /** Active games only, and never for an admin who also holds a seat from before admins were barred. */
+  assignments: AdminAssignment[] | null;
+  viewerIsPlayer: boolean;
 };
 
 export async function getAdminGame(db: Db, viewer: Viewer, gameId: string): Promise<AdminGame | null> {
@@ -45,6 +60,24 @@ export async function getAdminGame(db: Db, viewer: Viewer, gameId: string): Prom
     .orderBy(asc(contracts.createdAt), asc(contracts.id));
 
   const inSetup = game.status === "setup";
+  const viewerIsPlayer = !!(await findMyPlayer(db, viewer, game.id));
+  const assignments =
+    game.status === "active" && !viewerIsPlayer
+      ? await db
+          .select({
+            playerId: players.id,
+            playerName: players.displayName,
+            targetName: target.displayName,
+            contractId: contracts.id,
+            contract: contracts.description,
+          })
+          .from(players)
+          .innerJoin(target, and(eq(target.id, players.targetPlayerId), eq(target.gameId, game.id)))
+          .innerJoin(contracts, and(eq(contracts.id, players.contractId), eq(contracts.gameId, game.id)))
+          .where(and(eq(players.gameId, game.id), eq(players.status, "active")))
+          .orderBy(asc(players.joinedAt))
+      : null;
+
   return {
     id: game.id,
     name: game.name,
@@ -57,6 +90,8 @@ export async function getAdminGame(db: Db, viewer: Viewer, gameId: string): Prom
     players: playerRows,
     contracts: inSetup ? contractRows : null,
     contractCount: contractRows.length,
+    assignments,
+    viewerIsPlayer,
   };
 }
 

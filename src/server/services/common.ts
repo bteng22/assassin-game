@@ -27,6 +27,10 @@ export type ServiceError =
   | "no_assignment"
   /** The assignment the player confirmed is no longer their current one. */
   | "stale"
+  /** The assignment an admin was editing changed or ended before they saved. */
+  | "assignment_changed"
+  /** Admins can see every assignment, so they can't also hold a seat in the game. */
+  | "admin_cannot_play"
   | "invalid_token";
 
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: ServiceError };

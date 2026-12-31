@@ -5,7 +5,8 @@ import type { Db } from "../db/client";
 import { contracts, eliminations, games, players } from "../db/schema";
 import { isUuid } from "../services/common";
 
-// The only module allowed to read assignments, and only the viewer's own.
+// For players, the only module allowed to read assignments, and only the viewer's own. Admins read
+// every assignment through queries/admin.ts.
 
 const target = alias(players, "target");
 const assassin = alias(players, "assassin");
@@ -31,6 +32,8 @@ export type MyGame = {
     targetName: string;
     contractId: string;
     contract: string;
+    /** True when the Boss wrote this contract for the viewer. Inherited contracts are never flagged. */
+    updatedByBoss: boolean;
   } | null;
   eliminatedBy: { assassinName: string; eliminatedAt: Date } | null;
   myEliminations: { victimName: string; contract: string; eliminatedAt: Date }[];
@@ -64,6 +67,7 @@ export async function getMyGame(db: Db, viewer: Viewer, gameId: string): Promise
         targetName: row.targetName,
         contractId: me.contractId,
         contract: row.contract,
+        updatedByBoss: me.contractReplacedByBoss,
       };
     }
   }

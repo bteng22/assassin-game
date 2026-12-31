@@ -1,6 +1,6 @@
 import { and, count, eq } from "drizzle-orm";
 import { MAX_PLAYERS } from "@/game/engine";
-import { findMyPlayer, isGameAdmin, type Viewer } from "../auth";
+import { findMyPlayer, isGameAdmin, isListedGameAdmin, type Viewer } from "../auth";
 import type { Db } from "../db/client";
 import { games, players } from "../db/schema";
 import {
@@ -41,6 +41,8 @@ export async function joinGame(
       const existing = await findMyPlayer(tx, viewer, game.id);
       if (existing) return { ok: true, gameId: game.id, playerId: existing.id, alreadyJoined: true };
 
+      // The super admin may play; a seat then hides that game's assignments from them.
+      if (await isListedGameAdmin(tx, viewer, game.id)) return fail("admin_cannot_play");
       if (game.status !== "setup") return fail("game_not_in_setup");
       const normalized = normalizeDisplayName(input.displayName);
       if (!normalized) return fail("invalid_name");

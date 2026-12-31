@@ -52,6 +52,20 @@ test("a game from setup to results", async ({ browser, baseURL }) => {
   expect(Object.values(targets).sort()).toEqual([...names].sort());
   for (const name of names) expect(targets[name]).not.toBe(name);
 
+  // The Boss sees every assignment and swaps out a contract that's too hard.
+  const first = names[0];
+  const easier = "Get your target to tell you the time";
+  await admin.getByText(/^Show assignments/).click();
+  const row = admin.locator("li").filter({ has: admin.getByLabel(`New contract for ${first}`) });
+  await expect(row).toContainText(`${first} → ${targets[first]}`);
+  await row.getByText("Edit contract").click();
+  await row.getByLabel(`New contract for ${first}`).fill(easier);
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(admin.locator("li", { hasText: `${first} → ${targets[first]}` })).toContainText(easier);
+  await players[first].goto(playUrl);
+  await expect(players[first].getByText(easier)).toBeVisible();
+  await expect(players[first].getByText("Updated by the Boss")).toBeVisible();
+
   // The public page shows the roster but no contracts.
   const visitor = await newPhone();
   await visitor.goto(`/g/${gameId}`);
@@ -59,7 +73,6 @@ test("a game from setup to results", async ({ browser, baseURL }) => {
   for (const contract of contracts) await expect(visitor.getByText(contract)).toHaveCount(0);
 
   // Play: the first player eliminates their target, then whoever is left finishes it.
-  const first = names[0];
   const victim = targets[first]!;
   const firstPage = players[first];
   await firstPage.goto(playUrl);

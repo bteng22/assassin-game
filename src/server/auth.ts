@@ -75,6 +75,11 @@ export async function signOutSuperAdmin(db: Db, browserId: string): Promise<void
 
 export async function isGameAdmin(db: Db | Tx, viewer: Viewer, gameId: string): Promise<boolean> {
   if (viewer.isSuperAdmin) return true;
+  return isListedGameAdmin(db, viewer, gameId);
+}
+
+/** An admin of this particular game (its creator or a claimed admin link), ignoring super admin rights. */
+export async function isListedGameAdmin(db: Db | Tx, viewer: Viewer, gameId: string): Promise<boolean> {
   if (!viewer.browserId) return false;
   const [row] = await db
     .select({ gameId: gameAdmins.gameId })

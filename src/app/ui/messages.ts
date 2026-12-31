@@ -18,6 +18,8 @@ const MESSAGES: Record<ServiceError, string> = {
   not_active: "You've been wasted.",
   no_assignment: "You don't have a target.",
   stale: "Your assignment has changed. Refresh the page and try again.",
+  assignment_changed: "This player's assignment changed. Refresh the page and try again.",
+  admin_cannot_play: "The Boss runs the game and can't play in it.",
   invalid_token: "This link is invalid or has already been used.",
 };
 

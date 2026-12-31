@@ -72,6 +72,7 @@ export async function assassinate(
         status: "eliminated",
         targetPlayerId: null,
         contractId: null,
+        contractReplacedByBoss: false,
         eliminatedAt: now,
         finishRank: e.victimFinishRank,
       })
@@ -81,6 +82,8 @@ export async function assassinate(
       .set({
         targetPlayerId: e.newTargetId,
         contractId: e.newContractId,
+        // An inherited contract was written for the victim, not for the assassin.
+        contractReplacedByBoss: false,
         eliminationCount: me.eliminationCount + 1,
         ...(e.isFinal ? { finishRank: 1 } : {}),
       })

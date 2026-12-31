@@ -68,5 +68,5 @@ Things to know:
 - `src/game/engine.ts`: pure game logic (assignments, eliminations, chain invariants). No database access.
 - `src/server/db/`: Drizzle schema and client. Database constraints back up the engine's invariants.
 - `src/server/services/`: every write, each in one transaction that locks the game row first.
-- `src/server/queries/`: reads. Only `queries/me.ts` may read assignments, and only the viewer's own.
+- `src/server/queries/`: reads. Players read only their own assignment, in `queries/me.ts`. Admins read every assignment during play in `queries/admin.ts`, but never in a game where they hold a seat.
 - `src/server/auth.ts` and `src/server/session.ts`: browser sessions, permissions and super admin sign-in.
