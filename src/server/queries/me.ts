@@ -35,7 +35,8 @@ export type MyGame = {
     /** True when the Boss wrote this contract for the viewer. Inherited contracts are never flagged. */
     updatedByBoss: boolean;
   } | null;
-  eliminatedBy: { assassinName: string; eliminatedAt: Date } | null;
+  /** A null assassin means the Boss eliminated the viewer; whoever inherited their target stays secret. */
+  eliminatedBy: { assassinName: string | null; eliminatedAt: Date } | null;
   myEliminations: { victimName: string; contract: string; eliminatedAt: Date }[];
 };
 
@@ -75,7 +76,7 @@ export async function getMyGame(db: Db, viewer: Viewer, gameId: string): Promise
   const [eliminatedBy] = await db
     .select({ assassinName: assassin.displayName, eliminatedAt: eliminations.eliminatedAt })
     .from(eliminations)
-    .innerJoin(assassin, eq(assassin.id, eliminations.assassinPlayerId))
+    .leftJoin(assassin, eq(assassin.id, eliminations.assassinPlayerId))
     .where(eq(eliminations.eliminatedPlayerId, me.id));
 
   const myEliminations = await db

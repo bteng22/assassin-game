@@ -180,9 +180,9 @@ function Timeline({ history }: { history: NonNullable<PublicGame["history"]> }) 
             <li key={h.sequence} className="border-l-4 border-wasted pl-3">
               <p>
                 <span className="font-hud text-xs text-muted">#{h.sequence}</span>{" "}
-                <strong>{h.assassinName}</strong> wasted <strong>{h.victimName}</strong>
+                <strong>{h.assassinName ?? "The Boss"}</strong> wasted <strong>{h.victimName}</strong>
               </p>
-              <p className="text-sm text-soft">{h.contract}</p>
+              {h.contract && <p className="text-sm text-soft">{h.contract}</p>}
               <p className="text-xs text-muted">
                 <LocalTime date={h.eliminatedAt} />
               </p>

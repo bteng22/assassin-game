@@ -138,9 +138,9 @@ Primary key `(game_id, browser_id)`. A game can have more than one admin browser
 | id | uuid PK | |
 | game_id | uuid FK | |
 | sequence | int | 1 to N−1, in commit order. |
-| assassin_player_id | uuid FK | |
+| assassin_player_id | uuid FK, nullable | Null when the Boss eliminated the player. |
 | eliminated_player_id | uuid FK | |
-| contract_id | uuid FK | The contract the assassin completed. |
+| contract_id | uuid FK, nullable | The contract the assassin completed. Null exactly when `assassin_player_id` is. |
 | eliminated_at | timestamptz | |
 
 ## 4.2 Constraints
@@ -156,6 +156,7 @@ The database enforces the invariants that matter, so a bug in application code f
 - `eliminations`: unique `eliminated_player_id`. A player is eliminated at most once. This also makes eliminations idempotent.
 - `eliminations`: unique `(game_id, sequence)`.
 - `eliminations`: composite foreign keys keep the assassin, victim and contract in the same game, and a check prevents self-elimination.
+- `eliminations`: check that the assassin and contract are both set (a player's hit) or both null (an admin elimination).
 - `players`: checks that eliminated players hold no assignment, and that a target and contract are always set or cleared together.
 - `games`: check that only completed games have a winner.
 
@@ -288,6 +289,7 @@ This serializes all writes within one game: joins, contract edits, start, elimin
 | `replaceAssignedContract(playerId, expectedContractId, text)` | `active` | admin without a seat in the game | If the player is eliminated or no longer holds `expectedContractId`, return `assignment_changed`. Same text is a no-op. Otherwise insert the text as a new contract, point the player at it and set `contract_replaced_by_boss`. Check invariants. |
 | `startGame` | `setup` | admin | Check counts. Run `createAssignments` with `crypto.randomInt`. Write assignments. Set status `active` and `started_at`. Check invariants. |
 | `assassinate(expectedTargetId, expectedContractId)` | `active` | the assassin's own browser | See 7.3. |
+| `eliminateByAdmin(playerId, expectedInheritorId, expectedTargetId, newContract)` | `active` | admin without a seat in the game | Run `adminEliminate` on the locked chain. If the player is out, or their hunter or target isn't what the admin saw, return `assignment_changed`. Otherwise eliminate the player, give their hunter the player's target and `newContract` as a new row with `contract_replaced_by_boss`, and record an elimination with no assassin or contract. The last two: the hunter wins, no contract needed. Check invariants. |
 | `cancelGame` | `setup` or `active` | admin | Set status `cancelled` and `ended_at`. Clear all targets and contracts, so unfinished assignments can never be revealed. |
 | `createAdminClaimLink` | `setup` or `active` | super admin | See 5.4. |
 | `claimAdmin(token)` | `setup` or `active` | anyone with the token except a player in the game | See 5.4. A player in the game gets `admin_cannot_play` and the link stays valid. |
@@ -340,7 +342,7 @@ The victim is updated before the assassin because of the unique indexes. The vic
 Additional rules:
 - A game's own admins never hold a seat in it. The super admin may join any game, so any admin (or super admin) with a seat in a game, including seats that predate this rule, can't see or replace that game's assignments.
 - The elimination history, including contracts, is returned only for `completed` and `cancelled` games.
-- An eliminated player sees who eliminated them and their own past eliminations, including the contracts they completed.
+- An eliminated player sees who eliminated them and their own past eliminations, including the contracts they completed. A player the Boss eliminated sees only "The Boss", never who inherited their target.
 - Deleted games return "not found" to everyone except the super admin.
 - A test asserts that the objects returned by public queries, and by admin queries apart from `assignments`, never contain `targetId` or `contractId` keys.
 

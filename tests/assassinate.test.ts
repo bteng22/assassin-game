@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { findInvariantViolations } from "@/game/engine";
 import { eliminations, games } from "@/server/db/schema";
 import { getMyGame } from "@/server/queries/me";
-import { assassinate } from "@/server/services/assassinate";
+import { getPublicGame } from "@/server/queries/public";
+import { assassinate, eliminateByAdmin } from "@/server/services/assassinate";
+import { cancelGame } from "@/server/services/games";
 import {
   confirmationFor,
   createStartedGame,
@@ -191,5 +193,101 @@ describe("concurrent submissions", () => {
     const [final] = await t.db.select().from(games).where(eq(games.id, game.gameId));
     expect(final.status).toBe("completed");
     expect(await eliminationCount(game.gameId)).toBe(playerCount - 1);
+  });
+});
+
+describe("admin eliminations", () => {
+  async function eliminateB(game: TestGame, newContract = "Get your target to wave at you") {
+    const { a, b, c } = await consecutive(game);
+    const input = {
+      gameId: game.gameId,
+      playerId: b.id,
+      expectedInheritorId: a.id,
+      expectedTargetId: c.id,
+      newContract,
+    };
+    return { a, b, c, input, result: await eliminateByAdmin(t.db, game.admin, input) };
+  }
+
+  it("hands the victim's target to their hunter with a new contract, crediting nobody", async () => {
+    const game = await createStartedGame(t.db, 4);
+    const { a, b, c, result } = await eliminateB(game);
+    expect(expectOk(result).isFinal).toBe(false);
+
+    const chain = await readChain(t.db, game.gameId);
+    expect(findInvariantViolations(chain)).toEqual([]);
+    expect(chain.find((p) => p.id === b.id)!.status).toBe("eliminated");
+    const hunter = await getMyGame(t.db, a.viewer, game.gameId);
+    expect(hunter!.assignment).toMatchObject({
+      targetId: c.id,
+      contract: "Get your target to wave at you",
+      updatedByBoss: true,
+    });
+    // Neither the hunter's old contract nor the victim's carries over.
+    expect([a.contractId, b.contractId]).not.toContain(hunter!.assignment!.contractId);
+    expect(hunter!.me.eliminationCount).toBe(0);
+    expect(hunter!.myEliminations).toEqual([]);
+
+    // The victim learns only that the Boss took them out, not who inherited their target.
+    const victim = await getMyGame(t.db, b.viewer, game.gameId);
+    expect(victim!.eliminatedBy?.assassinName).toBeNull();
+    expect(JSON.stringify(victim)).not.toContain(game.players.find((p) => p.playerId === a.id)!.name);
+  });
+
+  it("rejects an elimination if a hit landed since the admin looked", async () => {
+    const game = await createStartedGame(t.db, 4);
+    const { a, b, c } = await consecutive(game);
+    // b takes out c, so b's target is no longer the one the admin saw.
+    expectOk(await assassinate(t.db, b.viewer, await confirmationFor(t.db, b.viewer, game.gameId)));
+    const before = await readChain(t.db, game.gameId);
+    expect(
+      await eliminateByAdmin(t.db, game.admin, {
+        gameId: game.gameId,
+        playerId: b.id,
+        expectedInheritorId: a.id,
+        expectedTargetId: c.id,
+        newContract: "Anything",
+      }),
+    ).toEqual({ ok: false, error: "assignment_changed" });
+    expect(await readChain(t.db, game.gameId)).toEqual(before);
+  });
+
+  it("makes the hunter's open confirmation stale", async () => {
+    const game = await createStartedGame(t.db, 4);
+    const { a } = await consecutive(game);
+    const confirmation = await confirmationFor(t.db, a.viewer, game.gameId);
+    expectOk((await eliminateB(game)).result);
+    expect(await assassinate(t.db, a.viewer, confirmation)).toEqual({ ok: false, error: "stale" });
+  });
+
+  it("requires a new contract unless only two are left", async () => {
+    const game = await createStartedGame(t.db, 3);
+    for (const blank of ["", "   ", "x".repeat(281)]) {
+      expect((await eliminateB(game, blank)).result).toEqual({ ok: false, error: "invalid_contract" });
+    }
+    expectOk((await eliminateB(game)).result);
+    // Two left: eliminating one ends the game and the other wins, with no contract needed.
+    const { a, b, result } = await eliminateB(game, "");
+    expect(expectOk(result).isFinal).toBe(true);
+    const [row] = await t.db.select().from(games).where(eq(games.id, game.gameId));
+    expect(row).toMatchObject({ status: "completed", winnerPlayerId: a.id });
+    expect(findInvariantViolations(await readChain(t.db, game.gameId))).toEqual([]);
+
+    const history = (await getPublicGame(t.db, await newViewer(t.db), game.gameId))!.history!;
+    expect(history.map((h) => [h.assassinName, h.contract])).toEqual([[null, null], [null, null]]);
+    expect(history[1].victimName).toBe(game.players.find((p) => p.playerId === b.id)!.name);
+  });
+
+  it("is refused for non-admins, players and games that aren't live", async () => {
+    const game = await createStartedGame(t.db, 3);
+    const { input } = await eliminateB(game);
+    const fresh = await createStartedGame(t.db, 3);
+    const { a, b, c } = await consecutive(fresh);
+    const freshInput = { ...input, gameId: fresh.gameId, playerId: b.id, expectedInheritorId: a.id, expectedTargetId: c.id };
+    for (const viewer of [await newViewer(t.db), a.viewer]) {
+      expect(await eliminateByAdmin(t.db, viewer, freshInput)).toEqual({ ok: false, error: "forbidden" });
+    }
+    expectOk(await cancelGame(t.db, fresh.admin, { gameId: fresh.gameId }));
+    expect(await eliminateByAdmin(t.db, fresh.admin, freshInput)).toEqual({ ok: false, error: "game_not_active" });
   });
 });

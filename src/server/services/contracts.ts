@@ -5,10 +5,10 @@ import { contracts, players } from "../db/schema";
 import { assertGameInvariants } from "./games";
 import {
   MAX_CONTRACTS,
-  MAX_CONTRACT_LENGTH,
   fail,
   isUuid,
   lockGame,
+  normalizeContract,
   type LockedGame,
   type Result,
 } from "./common";
@@ -24,12 +24,6 @@ async function lockForContractEdit(
   if (!(await isGameAdmin(tx, viewer, game.id))) return fail("forbidden");
   if (game.status !== "setup") return fail("game_not_in_setup");
   return { ok: true, game };
-}
-
-function normalizeContract(raw: string): string | null {
-  const description = raw.trim();
-  if (description.length === 0 || description.length > MAX_CONTRACT_LENGTH) return null;
-  return description;
 }
 
 /** Adds one contract per non-empty line. Duplicate text is allowed. */

@@ -153,7 +153,13 @@ function EliminatedCard({ mine }: { mine: MyGame }) {
       </div>
       {mine.eliminatedBy && (
         <p className="text-soft">
-          <strong>{mine.eliminatedBy.assassinName}</strong> got you on{" "}
+          {mine.eliminatedBy.assassinName ? (
+            <>
+              <strong>{mine.eliminatedBy.assassinName}</strong> got you on{" "}
+            </>
+          ) : (
+            <>The Boss took you out on </>
+          )}
           <LocalTime date={mine.eliminatedBy.eliminatedAt} />. Respawning is not an option.
         </p>
       )}

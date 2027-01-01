@@ -1,5 +1,6 @@
 "use client";
 
+import type { AdminAssignment } from "@/server/queries/admin";
 import { ActionForm, SubmitButton } from "../../../ui/forms";
 import { buttonStyles, inputStyles } from "../../../ui/styles";
 import {
@@ -7,6 +8,7 @@ import {
   cancelGameAction,
   deleteContractAction,
   editContractAction,
+  eliminatePlayerAction,
   removePlayerAction,
   replaceAssignedContractAction,
   startGameAction,
@@ -86,10 +88,14 @@ export function ContractItem({
 export function AssignmentItem({
   gameId,
   assignment,
+  hunter,
 }: {
   gameId: string;
-  assignment: { playerId: string; playerName: string; targetName: string; contractId: string; contract: string };
+  assignment: AdminAssignment;
+  /** Whoever is hunting this player. They inherit this player's target if the Boss eliminates them. */
+  hunter: { playerId: string; playerName: string };
 }) {
+  const isFinal = hunter.playerId === assignment.targetId;
   return (
     <li className="space-y-2 py-3">
       <p className="break-words">
@@ -97,30 +103,74 @@ export function AssignmentItem({
         <strong>{assignment.targetName}</strong>
       </p>
       <p className="break-words font-hud text-sm text-soft">{assignment.contract}</p>
-      <details>
-        <summary className={`${buttonStyles.small} cursor-pointer list-none`}>Edit contract</summary>
-        <ActionForm action={replaceAssignedContractAction} className="mt-2 space-y-2">
-          {(state) => (
-            <>
-              <input type="hidden" name="gameId" value={gameId} />
-              <input type="hidden" name="playerId" value={assignment.playerId} />
-              <input type="hidden" name="expectedContractId" value={assignment.contractId} />
-              <textarea
-                name="description"
-                rows={2}
-                required
-                maxLength={280}
-                aria-label={`New contract for ${assignment.playerName}`}
-                className={inputStyles}
-                defaultValue={state.values?.description ?? assignment.contract}
-              />
-              <SubmitButton className={buttonStyles.small} pendingText="Saving…">
-                Save
-              </SubmitButton>
-            </>
-          )}
-        </ActionForm>
-      </details>
+      <div className="flex flex-wrap gap-2">
+        <details className="min-w-0 flex-1">
+          <summary className={`${buttonStyles.small} cursor-pointer list-none`}>Edit contract</summary>
+          <ActionForm action={replaceAssignedContractAction} className="mt-2 space-y-2">
+            {(state) => (
+              <>
+                <input type="hidden" name="gameId" value={gameId} />
+                <input type="hidden" name="playerId" value={assignment.playerId} />
+                <input type="hidden" name="expectedContractId" value={assignment.contractId} />
+                <textarea
+                  name="description"
+                  rows={2}
+                  required
+                  maxLength={280}
+                  aria-label={`New contract for ${assignment.playerName}`}
+                  className={inputStyles}
+                  defaultValue={state.values?.description ?? assignment.contract}
+                />
+                <SubmitButton className={buttonStyles.small} pendingText="Saving…">
+                  Save
+                </SubmitButton>
+              </>
+            )}
+          </ActionForm>
+        </details>
+        <details className="min-w-0 flex-1">
+          <summary className={`${buttonStyles.smallDanger} cursor-pointer list-none`}>Eliminate</summary>
+          <ActionForm action={eliminatePlayerAction} className="mt-2 space-y-2">
+            {(state) => (
+              <>
+                <input type="hidden" name="gameId" value={gameId} />
+                <input type="hidden" name="playerId" value={assignment.playerId} />
+                <input type="hidden" name="expectedInheritorId" value={hunter.playerId} />
+                <input type="hidden" name="expectedTargetId" value={assignment.targetId} />
+                {isFinal ? (
+                  <p className="text-sm text-soft">
+                    Only two are left, so <strong>{hunter.playerName}</strong> wins.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm text-soft">
+                      <strong>{hunter.playerName}</strong> will hunt <strong>{assignment.targetName}</strong>{" "}
+                      next. Write them a new contract: {assignment.playerName}&apos;s current one may be known.
+                    </p>
+                    <textarea
+                      name="newContract"
+                      rows={2}
+                      required
+                      maxLength={280}
+                      aria-label={`${hunter.playerName}'s new contract after eliminating ${assignment.playerName}`}
+                      className={inputStyles}
+                      placeholder="Get your target to…"
+                      defaultValue={state.values?.newContract}
+                    />
+                  </>
+                )}
+                <SubmitButton
+                  className={buttonStyles.smallDanger}
+                  pendingText="Eliminating…"
+                  confirmMessage={`Eliminate ${assignment.playerName}? This can't be undone.`}
+                >
+                  Eliminate {assignment.playerName}
+                </SubmitButton>
+              </>
+            )}
+          </ActionForm>
+        </details>
+      </div>
     </li>
   );
 }

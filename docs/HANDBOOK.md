@@ -20,7 +20,7 @@ It's an honor system: no proof is required. Tap **Assassinate Target**, confirm 
 | Role | Who | Can |
 |---|---|---|
 | **Player** (the "crew") | Anyone with the invite link | Join during setup, see their own target and contract, report hits. |
-| **Admin** ("Boss") | Whoever created the game, in that browser | Manage players and contracts in setup, start the game, cancel it. During play, sees every target and contract and can swap out a contract that's too hard. Moderates only: can't play. |
+| **Admin** ("Boss") | Whoever created the game, in that browser | Manage players and contracts in setup, start the game, cancel it. During play, sees every target and contract, can swap out a contract that's too hard, and can eliminate a player. Moderates only: can't play. |
 | **Super admin** ("Kingpin") | You, with the secret code | Everything an admin can do, in every game. Hand a game to a new admin, delete games. Can join games as a player; in a game you've joined, you can't see or edit its assignments. |
 
 The Boss runs the game and can't join it, because they can see everyone's assignment. To play, someone else has to create the game. The Kingpin can still join any game with its invite link.
@@ -29,7 +29,7 @@ The Boss runs the game and can't join it, because they can see everyone's assign
 
 1. **Recruiting** (setting up): the admin creates the game, adds contracts (one per line), and shares the invite link. Players join with a display name. Players can leave and the admin can remove players.
 2. **Start:** requires at least **3 players** and **at least as many contracts as players**. Extra contracts are fine and simply go unused. Contracts are never reused. On start, everyone is placed in one random loop (A → B → C → … → A) and each player gets a different contract.
-3. **Live** (in progress): no joining and no new contracts, but the Boss can replace a player's contract. Players report hits; the assassin inherits the victim's target and contract.
+3. **Live** (in progress): no joining and no new contracts, but the Boss can replace a player's contract or eliminate a player. Players report hits; the assassin inherits the victim's target and contract.
 4. **Mission passed** (completed): when one player is left, the game ends automatically and that player wins. Results become public, including every contract and who got whom.
 5. **Mission failed** (cancelled): the admin or super admin can call the game off at any time before it ends. No winner.
 
@@ -76,6 +76,14 @@ There's no separate API: forms post to the server directly (Next.js Server Actio
 3. Tell the player to refresh their mission page. The new contract shows an **Updated by the Boss** label. If they had the old one open and try to report a hit with it, the app tells them to refresh first.
 
 If someone reports a hit while you're editing, saving tells you the assignment changed. Refresh and check it again.
+
+**A player exposes their assassin, or guesses wrong (during play):**
+1. Hear the guess privately, then open **Show assignments** to check it. The assassin is the player whose row points to the guesser.
+2. Right guess: on the assassin's row, tap **Eliminate**. Wrong guess: tap **Eliminate** on the guesser's row.
+3. The form says who will hunt whom next. Write that hunter a **new contract**. The eliminated player's old one isn't passed on, because it may be known. Then tap **Eliminate [name]** and confirm. It can't be undone.
+4. Tell the hunter to refresh. Their new contract shows **Updated by the Boss**. The eliminated player sees "The Boss took you out" and isn't told who took over their target. Nobody gets a hit for it.
+
+With two players left there's no form to fill in: eliminating one makes the other the winner.
 
 ## Super admin tasks
 

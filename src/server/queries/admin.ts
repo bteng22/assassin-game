@@ -13,6 +13,7 @@ const target = alias(players, "target");
 export type AdminAssignment = {
   playerId: string;
   playerName: string;
+  targetId: string;
   targetName: string;
   contractId: string;
   contract: string;
@@ -67,6 +68,7 @@ export async function getAdminGame(db: Db, viewer: Viewer, gameId: string): Prom
           .select({
             playerId: players.id,
             playerName: players.displayName,
+            targetId: target.id,
             targetName: target.displayName,
             contractId: contracts.id,
             contract: contracts.description,

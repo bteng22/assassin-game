@@ -130,6 +130,55 @@ export function eliminate(
   };
 }
 
+export type AdminElimination = {
+  victimId: string;
+  /** The player who was hunting the victim. They take over the victim's target. */
+  inheritorId: string;
+  /** Null when this was the final elimination and the inheritor wins. */
+  newTargetId: string | null;
+  /** Number of active players before this elimination. The winner is rank 1. */
+  victimFinishRank: number;
+  isFinal: boolean;
+};
+
+export type AdminEliminateResult =
+  | { ok: true; elimination: AdminElimination }
+  | { ok: false; error: "not_found" | "assignment_changed" };
+
+/**
+ * The Boss takes a player out. The player hunting them inherits their target, but not their
+ * contract: the caller must supply a fresh one, because the victim (or whoever exposed them) may
+ * know the old one. `expected` is what the admin saw, so a hit that landed since is not overridden.
+ */
+export function adminEliminate(
+  players: readonly ChainPlayer[],
+  victimId: string,
+  expected: { inheritorId: string; victimTargetId: string },
+): AdminEliminateResult {
+  const victim = players.find((p) => p.id === victimId);
+  if (!victim) return { ok: false, error: "not_found" };
+  if (victim.status !== "active" || victim.targetId !== expected.victimTargetId) {
+    return { ok: false, error: "assignment_changed" };
+  }
+  const inheritor = players.find((p) => p.status === "active" && p.targetId === victimId);
+  if (!inheritor || victim.targetId === null) {
+    throw new Error(`Corrupt chain: no valid hunter for active player ${victimId}`);
+  }
+  if (inheritor.id !== expected.inheritorId) return { ok: false, error: "assignment_changed" };
+
+  const isFinal = victim.targetId === inheritor.id;
+  return {
+    ok: true,
+    elimination: {
+      victimId,
+      inheritorId: inheritor.id,
+      newTargetId: isFinal ? null : victim.targetId,
+      victimFinishRank: players.filter((p) => p.status === "active").length,
+      isFinal,
+    },
+  };
+}
+
 /** Returns a new player list with the elimination applied. */
 export function applyElimination(
   players: readonly ChainPlayer[],

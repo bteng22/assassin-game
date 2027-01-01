@@ -146,16 +146,21 @@ export const eliminations = pgTable(
       .references(() => games.id),
     /** 1 to N-1, in commit order. */
     sequence: integer("sequence").notNull(),
-    assassinPlayerId: uuid("assassin_player_id").notNull(),
+    /** Null when the Boss eliminated the player. Nobody is credited, and nobody is named to the victim. */
+    assassinPlayerId: uuid("assassin_player_id"),
     eliminatedPlayerId: uuid("eliminated_player_id").notNull(),
-    /** The contract the assassin completed. */
-    contractId: uuid("contract_id").notNull(),
+    /** The contract the assassin completed. Null exactly when the Boss eliminated the player. */
+    contractId: uuid("contract_id"),
     eliminatedAt: timestamp("eliminated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique("eliminations_once_per_player").on(t.eliminatedPlayerId),
     unique("eliminations_sequence").on(t.gameId, t.sequence),
     check("eliminations_not_self", sql`${t.assassinPlayerId} <> ${t.eliminatedPlayerId}`),
+    check(
+      "eliminations_assassin_and_contract_together",
+      sql`(${t.assassinPlayerId} is null) = (${t.contractId} is null)`,
+    ),
     foreignKey({
       name: "eliminations_assassin_same_game",
       columns: [t.gameId, t.assassinPlayerId],

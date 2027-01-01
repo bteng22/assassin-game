@@ -37,6 +37,13 @@ export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false
 
 export const fail = (error: ServiceError) => ({ ok: false as const, error });
 
+/** Trims a contract; null if it's empty or longer than MAX_CONTRACT_LENGTH. */
+export function normalizeContract(raw: string): string | null {
+  const description = raw.trim();
+  if (description.length === 0 || description.length > MAX_CONTRACT_LENGTH) return null;
+  return description;
+}
+
 export const MAX_GAME_NAME = 60;
 export const MAX_DISPLAY_NAME = 30;
 export const MAX_CONTRACT_LENGTH = 280;

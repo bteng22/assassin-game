@@ -88,9 +88,15 @@ export type PublicGame = {
   roster: { displayName: string; status: "active" | "eliminated" }[];
   /** Completed games only, ordered by survival. */
   leaderboard: { rank: number; displayName: string; eliminations: number; isWinner: boolean }[] | null;
-  /** Completed and cancelled games only. */
+  /** Completed and cancelled games only. A null assassin and contract mean the Boss eliminated the player. */
   history:
-    | { sequence: number; assassinName: string; victimName: string; contract: string; eliminatedAt: Date }[]
+    | {
+        sequence: number;
+        assassinName: string | null;
+        victimName: string;
+        contract: string | null;
+        eliminatedAt: Date;
+      }[]
     | null;
 };
 
@@ -146,9 +152,9 @@ export async function getPublicGame(db: Db, viewer: Viewer, gameId: string): Pro
           eliminatedAt: eliminations.eliminatedAt,
         })
         .from(eliminations)
-        .innerJoin(assassin, eq(assassin.id, eliminations.assassinPlayerId))
+        .leftJoin(assassin, eq(assassin.id, eliminations.assassinPlayerId))
         .innerJoin(victim, eq(victim.id, eliminations.eliminatedPlayerId))
-        .innerJoin(contracts, eq(contracts.id, eliminations.contractId))
+        .leftJoin(contracts, eq(contracts.id, eliminations.contractId))
         .where(eq(eliminations.gameId, game.id))
         .orderBy(asc(eliminations.sequence))
     : null;

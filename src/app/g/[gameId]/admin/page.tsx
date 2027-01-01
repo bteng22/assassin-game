@@ -187,6 +187,7 @@ function AssignmentsCard({ game }: { game: AdminGame }) {
     );
   }
   const assignments = game.assignments ?? [];
+  const hunterOf = new Map(assignments.map((a) => [a.targetId, a]));
   return (
     <Card title="Assignments">
       <details>
@@ -195,14 +196,17 @@ function AssignmentsCard({ game }: { game: AdminGame }) {
         </summary>
         <p className="mt-3 text-sm text-soft">
           Secret. Edit a contract that&apos;s too hard; the player sees the new one when they refresh.
+          Eliminate a player who was exposed or guessed their assassin wrong; their hunter takes over
+          their target with a new contract you write.
         </p>
         <ul className="divide-y divide-line">
           {assignments.map((assignment) => (
-            // Keyed on the contract too, so the edit panel closes after a successful save.
+            // Keyed on the assignment too, so open panels close after a successful save.
             <AssignmentItem
-              key={`${assignment.playerId}:${assignment.contractId}`}
+              key={`${assignment.playerId}:${assignment.targetId}:${assignment.contractId}`}
               gameId={game.id}
               assignment={assignment}
+              hunter={hunterOf.get(assignment.playerId)!}
             />
           ))}
         </ul>

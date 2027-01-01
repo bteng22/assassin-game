@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { getDb } from "@/server/db/client";
 import type { Result } from "@/server/services/common";
+import { eliminateByAdmin } from "@/server/services/assassinate";
 import { addContracts, deleteContract, editContract, replaceAssignedContract } from "@/server/services/contracts";
 import { cancelGame, startGame } from "@/server/services/games";
 import { removePlayer } from "@/server/services/players";
@@ -51,6 +52,18 @@ export async function replaceAssignedContractAction(_state: FormState, formData:
     description,
   });
   return toState(result, { description });
+}
+
+export async function eliminatePlayerAction(_state: FormState, formData: FormData): Promise<FormState> {
+  const newContract = field(formData, "newContract");
+  const result = await eliminateByAdmin(getDb(), await getViewer(), {
+    gameId: field(formData, "gameId"),
+    playerId: field(formData, "playerId"),
+    expectedInheritorId: field(formData, "expectedInheritorId"),
+    expectedTargetId: field(formData, "expectedTargetId"),
+    newContract,
+  });
+  return toState(result, { newContract });
 }
 
 export async function removePlayerAction(_state: FormState, formData: FormData): Promise<FormState> {

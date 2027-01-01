@@ -1,9 +1,9 @@
 import { and, count, eq } from "drizzle-orm";
-import { eliminate, type ChainPlayer } from "@/game/engine";
-import { findMyPlayer, type Viewer } from "../auth";
+import { adminEliminate, eliminate, type ChainPlayer } from "@/game/engine";
+import { findMyPlayer, isGameAdmin, type Viewer } from "../auth";
 import type { Db } from "../db/client";
-import { eliminations, games, players } from "../db/schema";
-import { fail, isUuid, lockGame, type Result } from "./common";
+import { contracts, eliminations, games, players } from "../db/schema";
+import { MAX_CONTRACTS, fail, isUuid, lockGame, normalizeContract, type Result } from "./common";
 import { assertGameInvariants } from "./games";
 
 export type AssassinateResult = Result<{
@@ -111,5 +111,113 @@ export async function assassinate(
 
     await assertGameInvariants(tx, game.id);
     return { ok: true, alreadyApplied: false, isFinal: e.isFinal };
+  });
+}
+
+/**
+ * Admin only, during play. Eliminates a player, for example one who was exposed or who guessed
+ * their assassin wrong. Whoever was hunting them takes over their target with a new contract the
+ * admin writes, since the old one may be known. Nobody is credited with the hit.
+ */
+export async function eliminateByAdmin(
+  db: Db,
+  viewer: Viewer,
+  input: {
+    gameId: string;
+    playerId: string;
+    expectedInheritorId: string;
+    expectedTargetId: string;
+    /** Required unless this leaves one player standing. */
+    newContract: string;
+  },
+): Promise<Result<{ isFinal: boolean }>> {
+  return db.transaction(async (tx) => {
+    const game = await lockGame(tx, viewer, input.gameId);
+    if (!game) return fail("not_found");
+    if (!(await isGameAdmin(tx, viewer, game.id))) return fail("forbidden");
+    if (await findMyPlayer(tx, viewer, game.id)) return fail("admin_cannot_play");
+    if (game.status !== "active") return fail("game_not_active");
+    if (![input.playerId, input.expectedInheritorId, input.expectedTargetId].every(isUuid)) {
+      return fail("not_found");
+    }
+
+    const chain: ChainPlayer[] = await tx
+      .select({
+        id: players.id,
+        status: players.status,
+        targetId: players.targetPlayerId,
+        contractId: players.contractId,
+      })
+      .from(players)
+      .where(eq(players.gameId, game.id));
+    const result = adminEliminate(chain, input.playerId, {
+      inheritorId: input.expectedInheritorId,
+      victimTargetId: input.expectedTargetId,
+    });
+    if (!result.ok) return fail(result.error);
+    const e = result.elimination;
+
+    let newContractId: string | null = null;
+    if (!e.isFinal) {
+      const description = normalizeContract(input.newContract);
+      if (!description) return fail("invalid_contract");
+      const [{ total }] = await tx
+        .select({ total: count() })
+        .from(contracts)
+        .where(eq(contracts.gameId, game.id));
+      if (total >= MAX_CONTRACTS) return fail("too_many_contracts");
+      const [created] = await tx
+        .insert(contracts)
+        .values({ gameId: game.id, description })
+        .returning({ id: contracts.id });
+      newContractId = created.id;
+    }
+    const now = new Date();
+
+    // The victim releases their target before the inheritor takes it, because the database allows
+    // each target to be held by only one player.
+    await tx
+      .update(players)
+      .set({
+        status: "eliminated",
+        targetPlayerId: null,
+        contractId: null,
+        contractReplacedByBoss: false,
+        eliminatedAt: now,
+        finishRank: e.victimFinishRank,
+      })
+      .where(eq(players.id, e.victimId));
+    await tx
+      .update(players)
+      .set({
+        targetPlayerId: e.newTargetId,
+        contractId: newContractId,
+        contractReplacedByBoss: !e.isFinal,
+        ...(e.isFinal ? { finishRank: 1 } : {}),
+      })
+      .where(eq(players.id, e.inheritorId));
+
+    const [{ total }] = await tx
+      .select({ total: count() })
+      .from(eliminations)
+      .where(eq(eliminations.gameId, game.id));
+    await tx.insert(eliminations).values({
+      gameId: game.id,
+      sequence: total + 1,
+      assassinPlayerId: null,
+      eliminatedPlayerId: e.victimId,
+      contractId: null,
+      eliminatedAt: now,
+    });
+
+    if (e.isFinal) {
+      await tx
+        .update(games)
+        .set({ status: "completed", endedAt: now, winnerPlayerId: e.inheritorId, adminClaimTokenHash: null })
+        .where(eq(games.id, game.id));
+    }
+
+    await assertGameInvariants(tx, game.id);
+    return { ok: true, isFinal: e.isFinal };
   });
 }

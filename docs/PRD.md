@@ -69,12 +69,13 @@ An administrator cannot participate as a player in a game they administer, becau
 - View the current game status.
 - View every active player's target and contract while the game is active.
 - Replace an active player's contract while the game is active, for example when it is too hard or impossible.
+- Eliminate an active player while the game is active, for example a player who was exposed or who guessed their assassin wrong (see 4.2.1).
 - Cancel a game during setup or while it is active. "End Game" means "Cancel with no winner."
 
 The administrator does not need:
 - Dispute resolution.
 - Elimination approval.
-- Manual target reassignment.
+- Manual target reassignment beyond what an administrator elimination does.
 
 Administrator sessions created before this rule may already hold a player seat in a game. Such an administrator cannot view or replace that game's assignments.
 
@@ -116,7 +117,7 @@ The super administrator is a single site-wide role held by the site owner. It ex
 - Delete any game. Deleting hides the game from the homepage and public pages but keeps its data in the database.
 
 **Restrictions:**
-- The super administrator cannot eliminate players, reassign targets, or modify completed games.
+- The super administrator cannot reassign targets or modify completed games. Like an administrator, they can eliminate players in active games.
 - A browser signed in as super administrator can join games as a player. In a game it has joined, it cannot view or replace that game's assignments.
 
 **Acceptance criteria:**
@@ -186,6 +187,24 @@ When the administrator starts the game:
 - Administrators can view every active assignment and replace an active player's contract.
 - The player roster and target loop are locked. The contract pool is locked except for administrator replacements.
 - Players cannot join once the game has started.
+
+### 4.2.1 Administrator eliminations
+
+Players may challenge each other in person, with the administrator as referee. A player who correctly names their assassin gets that assassin eliminated; a player who guesses wrong is eliminated themselves. The administrator applies either outcome by eliminating the player.
+
+When the administrator eliminates a player:
+1. The player hunting them takes over their target, closing the loop as a normal elimination would.
+2. That hunter does not inherit the eliminated player's contract. The administrator must write a new one, because the eliminated player, or the player who exposed them, may already know the old one.
+3. Nobody is credited with a hit.
+4. If only two players were active, the other one wins and no new contract is needed.
+
+**Acceptance criteria:**
+- Only administrators without a seat in the game, and the super administrator, can eliminate players, and only while the game is active.
+- The elimination is refused, changing nothing, if the player was eliminated or their hunter or target changed since the administrator loaded the page.
+- The new contract follows the usual 1–280 character rule, and the hunter sees it with the "Updated by the Boss" label.
+- An eliminated player sees "The Boss took you out" and is never told who inherited their target.
+- The history lists "The Boss wasted [player]" with no contract.
+- Administrator eliminations cannot be undone.
 
 ## 4.3 Completed state
 

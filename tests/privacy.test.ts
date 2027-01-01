@@ -103,6 +103,7 @@ describe("privacy during an active game", () => {
       .map((p) => ({
         playerId: p.id,
         playerName: nameOf.get(p.id),
+        targetId: p.targetId,
         targetName: nameOf.get(p.targetId!),
         contractId: p.contractId,
         contract: descriptionOf.get(p.contractId!),

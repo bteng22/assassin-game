@@ -15,6 +15,13 @@
       "when": 1798691734239,
       "tag": "0001_player_contract_replaced_by_boss",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798761342041,
+      "tag": "0002_admin_eliminations",
+      "breakpoints": true
     }
   ]
 }
